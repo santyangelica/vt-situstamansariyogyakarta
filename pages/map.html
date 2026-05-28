@@ -1,0 +1,1963 @@
+﻿<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Peta Interaktif Taman Sari</title>
+
+<!-- MAPBOX -->
+<link href="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.2.0/mapbox-gl.js"></script>
+
+<style>
+/* =========================================================
+   GLOBAL
+   ========================================================= */
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  font-family:Arial,sans-serif;
+  -webkit-tap-highlight-color:transparent;
+}
+
+html,body{
+  height:100%;
+  overflow:hidden;
+}
+
+body{
+  background:#f5f7fb;
+  color:#1f2937;
+}
+
+/* =========================================================
+   LAYOUT GRID -- DESKTOP (>= 1024px)
+   3 kolom: sidebar kiri / map / sidebar kanan
+   ========================================================= */
+.app{
+  display:grid;
+  grid-template-columns:340px minmax(0,1fr) 380px;
+  height:100vh;
+  height:100dvh;
+}
+
+/* =========================================================
+   SIDEBAR KIRI (PETUNJUK + KONTROL)
+   ========================================================= */
+.sidebar-left{
+  background:#9b6b43;
+  color:#fff;
+  padding:28px 26px;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+}
+
+.sidebar-left h1{
+  font-size:28px;
+  letter-spacing:0.5px;
+  margin-bottom:18px;
+}
+
+.sidebar-left .desc-list{
+  list-style:none;
+  padding:0;
+  margin:0 0 14px;
+}
+
+.sidebar-left .desc-list li{
+  position:relative;
+  padding:6px 0 6px 20px;
+  font-size:14.5px;
+  line-height:1.65;
+  color:#fff7ef;
+}
+
+.sidebar-left .desc-list li::before{
+  content:"";
+  position:absolute;
+  left:4px;
+  top:14px;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#fff7ef;
+}
+
+.sidebar-left h2{
+  margin-top:22px;
+  margin-bottom:10px;
+  font-size:18px;
+  letter-spacing:0.4px;
+}
+
+/* SELECT */
+.select-box{
+  width:100%;
+  padding:12px 14px;
+  border-radius:12px;
+  border:none;
+  font-size:15px;
+  margin-bottom:12px;
+  background:#fff;
+  color:#111827;
+  -webkit-appearance:none;
+  appearance:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%239b6b43' d='M6 8L0 0h12z'/></svg>");
+  background-repeat:no-repeat;
+  background-position:right 14px center;
+  padding-right:38px;
+}
+
+/* TOMBOL "PILIH TITIK AWAL" -- mobile-friendly alternatif dblclick */
+.btn-pick-origin{
+  width:100%;
+  padding:13px 16px;
+  margin-top:8px;
+  border:none;
+  border-radius:12px;
+  background:#fff;
+  color:#9b6b43;
+  font-size:14.5px;
+  font-weight:700;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  transition:.2s;
+}
+
+.btn-pick-origin.active{
+  background:#c1121f;
+  color:#fff;
+  animation:pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse{
+  0%,100%{ box-shadow:0 0 0 0 rgba(193,18,31,.55); }
+  50%   { box-shadow:0 0 0 10px rgba(193,18,31,0); }
+}
+
+/* =========================================================
+   ROUTE OVERLAY  (floating panel di atas map)
+   =========================================================
+   Posisi: top-left map, glass/transparent, scrollable,
+   tidak menutupi map controls (top-right) dan tetap
+   responsif di desktop & mobile.
+*/
+.route-overlay{
+  position:absolute;
+  top:14px;
+  left:14px;
+  width:min(340px, calc(100% - 28px));
+  max-height:calc(100% - 28px);
+  background:rgba(255,255,255,.92);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid rgba(255,255,255,.6);
+  border-radius:16px;
+  box-shadow:0 12px 36px rgba(15,23,42,.18);
+  z-index:30;
+  display:none;
+  flex-direction:column;
+  overflow:hidden;
+  font-family:'Poppins','Segoe UI',Arial,sans-serif;
+  animation:overlayIn .3s ease;
+}
+
+.route-overlay.show{ display:flex; }
+
+@keyframes overlayIn{
+  from{ opacity:0; transform:translateY(-8px); }
+  to  { opacity:1; transform:translateY(0); }
+}
+
+.route-overlay__header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:12px 14px;
+  background:linear-gradient(135deg, rgba(155,107,67,.96), rgba(125,85,58,.96));
+  color:#fff;
+  border-radius:16px 16px 0 0;
+}
+
+.route-overlay__title{
+  font-size:14px;
+  font-weight:700;
+  letter-spacing:.4px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  line-height:1.2;
+}
+
+.route-overlay__title svg{
+  width:18px;
+  height:18px;
+  flex-shrink:0;
+}
+
+.route-overlay__close{
+  width:30px;
+  height:30px;
+  border:none;
+  border-radius:50%;
+  background:rgba(255,255,255,.18);
+  color:#fff;
+  font-size:18px;
+  font-weight:700;
+  line-height:1;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:.2s;
+  flex-shrink:0;
+}
+
+.route-overlay__close:hover{ background:rgba(255,255,255,.32); }
+.route-overlay__close:active{ transform:scale(.92); }
+
+.route-overlay__body{
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  padding:14px;
+  color:#1f2937;
+  font-size:13.5px;
+  line-height:1.6;
+  flex:1;
+  min-height:0;
+}
+
+.route-overlay__body::-webkit-scrollbar{ width:6px; }
+.route-overlay__body::-webkit-scrollbar-thumb{ background:rgba(155,107,67,.4); border-radius:99px; }
+.route-overlay__body::-webkit-scrollbar-track{ background:transparent; }
+
+.route-summary{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+  margin-bottom:12px;
+}
+
+.route-summary .stat{
+  background:rgba(155,107,67,.08);
+  border-radius:10px;
+  padding:8px 10px;
+  text-align:center;
+}
+
+.route-summary .stat .label{
+  display:block;
+  font-size:10.5px;
+  text-transform:uppercase;
+  letter-spacing:.6px;
+  color:#9b6b43;
+  font-weight:700;
+  margin-bottom:2px;
+}
+
+.route-summary .stat .value{
+  display:block;
+  font-size:14px;
+  font-weight:700;
+  color:#1f2937;
+}
+
+.route-empty{
+  text-align:center;
+  color:#6b7280;
+  font-size:13px;
+  padding:8px 4px;
+}
+
+.route-empty .icon{
+  display:block;
+  font-size:26px;
+  margin-bottom:6px;
+  opacity:.5;
+}
+
+.route-steps-title{
+  font-size:12px;
+  font-weight:700;
+  text-transform:uppercase;
+  letter-spacing:.5px;
+  color:#9b6b43;
+  margin:6px 0 8px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+
+.route-steps-title::before{
+  content:"";
+  flex:1;
+  height:1px;
+  background:linear-gradient(to right, rgba(155,107,67,.35), transparent);
+  margin-right:6px;
+}
+
+.route-step{
+  display:flex;
+  gap:10px;
+  background:#fff;
+  border:1px solid rgba(155,107,67,.14);
+  border-left:3px solid #9b6b43;
+  padding:9px 11px;
+  border-radius:10px;
+  margin-bottom:7px;
+  font-size:12.8px;
+  line-height:1.5;
+  color:#1f2937;
+}
+
+.route-step .num{
+  flex-shrink:0;
+  width:22px;
+  height:22px;
+  background:#9b6b43;
+  color:#fff;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:700;
+  font-size:11.5px;
+}
+
+.route-step .text{ flex:1; }
+
+.route-step .dist{
+  display:inline-block;
+  margin-top:3px;
+  font-size:11px;
+  color:#6b7280;
+  background:rgba(0,0,0,.04);
+  padding:2px 7px;
+  border-radius:99px;
+}
+
+/* Tombol "Buka petunjuk" floating saat overlay ditutup */
+.route-reopen{
+  position:absolute;
+  top:14px;
+  left:14px;
+  display:none;
+  align-items:center;
+  gap:8px;
+  padding:10px 14px;
+  border:none;
+  border-radius:99px;
+  background:rgba(155,107,67,.96);
+  color:#fff;
+  font-family:'Poppins','Segoe UI',Arial,sans-serif;
+  font-size:13px;
+  font-weight:600;
+  cursor:pointer;
+  z-index:29;
+  box-shadow:0 8px 22px rgba(15,23,42,.2);
+  transition:.2s;
+}
+
+.route-reopen:hover{ background:#7d553a; }
+.route-reopen.show{ display:inline-flex; }
+.route-reopen svg{ width:16px; height:16px; }
+
+/* =========================================================
+   TOMBOL "LOKASI SAYA" CUSTOM (di pojok kanan map)
+   ========================================================= */
+.locate-fab{
+  position:absolute;
+  right:10px;
+  bottom:42px;
+  z-index:25;
+  width:44px;
+  height:44px;
+  border:none;
+  border-radius:50%;
+  background:#fff;
+  color:#9b6b43;
+  font-size:20px;
+  cursor:pointer;
+  box-shadow:0 4px 12px rgba(15,23,42,.18);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:.2s;
+}
+
+.locate-fab:hover{ background:#fff7ef; color:#7d553a; }
+.locate-fab:active{ transform:scale(.94); }
+.locate-fab.loading{ animation:locateSpin 1s linear infinite; }
+.locate-fab.loading svg{ opacity:.6; }
+
+@keyframes locateSpin{
+  from{ transform:rotate(0deg); }
+  to  { transform:rotate(360deg); }
+}
+
+.locate-fab svg{ width:22px; height:22px; }
+
+/* User location marker (pulsing dot) */
+.user-location-marker{
+  position:relative;
+  width:18px;
+  height:18px;
+}
+
+.user-location-marker .dot{
+  position:absolute;
+  inset:0;
+  background:#1d4ed8;
+  border:3px solid #fff;
+  border-radius:50%;
+  box-shadow:0 2px 6px rgba(0,0,0,.35);
+  z-index:2;
+}
+
+.user-location-marker .pulse{
+  position:absolute;
+  inset:-8px;
+  border-radius:50%;
+  background:rgba(29,78,216,.35);
+  animation:userPulse 1.6s ease-out infinite;
+  z-index:1;
+}
+
+@keyframes userPulse{
+  0%  { transform:scale(.6); opacity:.9; }
+  100%{ transform:scale(1.6); opacity:0; }
+}
+
+/* =========================================================
+   MAP
+   ========================================================= */
+.map-wrap{
+  position:relative;
+  min-width:0;
+  min-height:0;
+  background:#000;
+}
+
+#map{
+  width:100%;
+  height:100%;
+}
+
+/* TOAST FEEDBACK */
+.toast{
+  position:absolute;
+  top:14px;
+  left:50%;
+  transform:translateX(-50%) translateY(-40px);
+  background:rgba(31,41,55,.95);
+  color:#fff;
+  padding:10px 18px;
+  border-radius:999px;
+  font-size:13px;
+  font-weight:600;
+  box-shadow:0 6px 18px rgba(0,0,0,.25);
+  opacity:0;
+  pointer-events:none;
+  transition:.3s ease;
+  z-index:50;
+  max-width:90%;
+  text-align:center;
+}
+
+.toast.show{
+  opacity:1;
+  transform:translateX(-50%) translateY(0);
+}
+
+/* =========================================================
+   SIDEBAR KANAN (VIRTUAL TOUR PREVIEW)
+   ========================================================= */
+.sidebar-right{
+  background:#fff;
+  padding:28px 26px;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  box-shadow:-2px 0 15px rgba(0,0,0,0.08);
+}
+
+.sidebar-right h2{
+  font-size:22px;
+  margin-bottom:18px;
+  letter-spacing:0.4px;
+  color:#9b6b43;
+}
+
+.vt-card{
+  background:#9b6b43;
+  padding:22px;
+  border-radius:20px;
+  color:#fff;
+  box-shadow:0 14px 32px rgba(139,94,60,0.22);
+}
+
+.vt-card h3{
+  font-size:22px;
+  line-height:1.25;
+  margin-bottom:12px;
+}
+
+.vt-card > p{
+  line-height:1.6;
+  font-size:14.5px;
+  margin-bottom:14px;
+}
+
+/* MINI TOUR PREVIEW */
+.mini-tour{
+  width:100%;
+  aspect-ratio:16/10;
+  border-radius:16px;
+  overflow:hidden;
+  background:#7d553a;
+  box-shadow:0 12px 28px rgba(0,0,0,0.18);
+  margin-bottom:14px;
+  position:relative;
+}
+
+.mini-tour iframe{
+  width:100%;
+  height:220%;
+  position:absolute;
+  left:0;
+  top:-62%;
+  border:0;
+  display:block;
+  pointer-events:none;
+}
+
+.mini-tour::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(to top, rgba(0,0,0,0.18), rgba(0,0,0,0));
+  pointer-events:none;
+}
+
+.mini-tour-link{
+  position:absolute;
+  inset:0;
+  z-index:2;
+  display:block;
+  font-size:0;
+  text-decoration:none;
+  color:transparent;
+}
+
+.tour-open-link{
+  display:inline-block;
+  padding:11px 18px;
+  background:#fff;
+  color:#9b6b43;
+  text-decoration:none;
+  border-radius:10px;
+  font-weight:700;
+  font-size:14px;
+}
+
+#building-info{
+  margin-top:20px;
+  padding-top:18px;
+  border-top:1px solid rgba(255,255,255,0.24);
+}
+
+#building-info h3{
+  font-size:18px;
+  line-height:1.3;
+  margin-bottom:10px;
+  color:#fff;
+}
+
+#building-info p{
+  font-size:14px;
+  line-height:1.7;
+  text-align:justify;
+  color:#fff7ef;
+}
+
+#building-info .popup-btn{
+  display:inline-block;
+  margin-top:14px;
+  padding:11px 18px;
+  background:#c1121f;
+  color:#fff;
+  text-decoration:none;
+  border-radius:10px;
+  font-weight:700;
+  font-size:14px;
+}
+
+/* =========================================================
+   MAPBOX POPUP STYLE
+   ========================================================= */
+.mapboxgl-popup-content{
+  border-radius:14px;
+  padding:14px 16px;
+  font-family:Arial,sans-serif;
+  max-width:78vw;
+  /* Beri ruang di kanan agar tombol close (×) tidak menimpa
+     judul popup, terutama untuk judul pendek seperti
+     "Umbul Muncar", "Umbul Binangun", "Umbul Kuras". */
+  padding-right:42px;
+  position:relative;
+}
+
+.mapboxgl-popup-content h3{
+  font-size:16px;
+  color:#9b6b43;
+  margin-bottom:10px;
+  padding-right:0;
+  line-height:1.3;
+}
+
+/* Tombol close (×) bawaan Mapbox -- override jadi bulat,
+   kontras, dan pas di pojok kanan-atas tanpa menimpa konten. */
+.mapboxgl-popup-content .mapboxgl-popup-close-button{
+  position:absolute;
+  top:8px;
+  right:8px;
+  width:26px;
+  height:26px;
+  padding:0;
+  border:none;
+  border-radius:50%;
+  background:rgba(155,107,67,.12);
+  color:#9b6b43;
+  font-size:20px;
+  font-weight:700;
+  line-height:1;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:background .2s, transform .2s, color .2s;
+}
+
+.mapboxgl-popup-content .mapboxgl-popup-close-button:hover{
+  background:#9b6b43;
+  color:#fff;
+}
+
+.mapboxgl-popup-content .mapboxgl-popup-close-button:active{
+  transform:scale(.92);
+}
+
+.mapboxgl-popup-content .mapboxgl-popup-close-button:focus{
+  outline:none;
+  box-shadow:0 0 0 2px rgba(155,107,67,.35);
+}
+
+.popup-btn{
+  display:inline-block;
+  padding:9px 14px;
+  background:#c1121f;
+  color:#fff;
+  text-decoration:none;
+  border-radius:8px;
+  font-size:13px;
+  font-weight:700;
+}
+
+/* MARKER KENDARAAN */
+.vehicle-marker{
+  min-width:42px;
+  padding:6px 8px;
+  border-radius:999px;
+  background:#fff;
+  color:#081229;
+  font-size:13px;
+  font-weight:700;
+  text-align:center;
+  border:2px solid #c1121f;
+  filter:drop-shadow(0 0 4px rgba(0,0,0,.6));
+}
+
+.vehicle-icon{
+  width:42px;
+  height:42px;
+  background:#fff;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:22px;
+  box-shadow:0 4px 10px rgba(0,0,0,0.3);
+  border:3px solid #9b6b43;
+}
+
+/* =========================================================
+   MOBILE TOGGLE BUTTONS  (dipakai mode mobile)
+   ========================================================= */
+.fab-group{
+  display:none;
+  position:fixed;
+  right:14px;
+  bottom:calc(env(safe-area-inset-bottom) + 14px);
+  z-index:60;
+  flex-direction:column;
+  gap:10px;
+}
+
+.fab{
+  width:54px;
+  height:54px;
+  border-radius:50%;
+  border:none;
+  background:#9b6b43;
+  color:#fff;
+  font-size:22px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  cursor:pointer;
+  box-shadow:0 6px 16px rgba(0,0,0,.28);
+  transition:.2s;
+  position:relative;
+}
+
+.fab.alt{ background:#c1121f; }
+
+.fab:active{ transform:scale(.94); }
+
+.fab .badge{
+  position:absolute;
+  top:-4px;
+  right:-4px;
+  min-width:20px;
+  height:20px;
+  border-radius:999px;
+  background:#fde047;
+  color:#92400e;
+  font-size:11px;
+  font-weight:800;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:0 5px;
+  box-shadow:0 2px 6px rgba(0,0,0,.25);
+}
+
+/* OVERLAY untuk mobile drawer */
+.drawer-backdrop{
+  display:none;
+  position:fixed;
+  inset:0;
+  background:rgba(0,0,0,.45);
+  z-index:70;
+  opacity:0;
+  transition:opacity .25s;
+}
+
+.drawer-backdrop.show{
+  display:block;
+  opacity:1;
+}
+
+/* =========================================================
+   RESPONSIVE BREAKPOINTS
+   =========================================================
+   - 1280-1024 : layout 3-kolom dengan sidebar lebih sempit
+   - <=1023    : layout 2 kolom (sidebar kiri jadi drawer)
+   - <=768     : full mobile drawer & FAB
+   - <=480     : mobile kecil
+   - <=360     : mobile sangat kecil
+*/
+
+/* Small desktop / large tablet */
+@media (max-width:1280px){
+  .app{
+    grid-template-columns:300px minmax(0,1fr) 340px;
+  }
+  .sidebar-left,.sidebar-right{ padding:24px 20px; }
+  .sidebar-left h1{ font-size:24px; }
+  .sidebar-right h2{ font-size:20px; }
+}
+
+/* Tablet besar */
+@media (max-width:1023px){
+  /* Map jadi dominan, sidebars jadi drawer */
+  .app{
+    grid-template-columns:1fr;
+    grid-template-rows:1fr;
+  }
+
+  .sidebar-left,
+  .sidebar-right{
+    position:fixed;
+    top:0;
+    height:100vh;
+    height:100dvh;
+    width:min(360px, 88vw);
+    z-index:80;
+    transition:transform .28s ease;
+    box-shadow:0 0 30px rgba(0,0,0,.25);
+    padding-top:max(28px, env(safe-area-inset-top));
+    padding-bottom:max(28px, env(safe-area-inset-bottom));
+  }
+
+  .sidebar-left{
+    left:0;
+    transform:translateX(-105%);
+  }
+
+  .sidebar-right{
+    right:0;
+    transform:translateX(105%);
+  }
+
+  .sidebar-left.open{ transform:translateX(0); }
+  .sidebar-right.open{ transform:translateX(0); }
+
+  /* Map full */
+  .map-wrap{
+    grid-column:1 / -1;
+    width:100%;
+    height:100vh;
+    height:100dvh;
+  }
+
+  .fab-group{ display:flex; }
+
+  /* Tombol tutup di dalam drawer */
+  .drawer-close{
+    position:absolute;
+    top:12px;
+    right:12px;
+    width:36px;
+    height:36px;
+    border-radius:50%;
+    border:none;
+    background:rgba(255,255,255,.18);
+    color:#fff;
+    font-size:18px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    line-height:1;
+  }
+
+  .sidebar-right .drawer-close{
+    background:rgba(155,107,67,.15);
+    color:#9b6b43;
+  }
+}
+
+/* Mobile */
+@media (max-width:768px){
+  .sidebar-left,.sidebar-right{
+    width:min(340px, 92vw);
+    padding:24px 20px;
+    padding-top:max(28px, env(safe-area-inset-top));
+    padding-bottom:max(40px, env(safe-area-inset-bottom));
+  }
+
+  /* Route overlay -- konstrain lebar agar tidak menutupi
+     mapbox controls (top-right). Pakai minimal 250px atau 60vw. */
+  .route-overlay{
+    top:10px;
+    left:10px;
+    width:min(320px, 64vw);
+    max-height:60vh;
+    border-radius:14px;
+  }
+  .route-overlay__header{ padding:11px 13px; border-radius:14px 14px 0 0; }
+  .route-overlay__title{ font-size:13.5px; }
+  .route-overlay__body{ padding:12px; font-size:13px; }
+  .route-summary .stat .value{ font-size:13px; }
+  .route-summary .stat .label{ font-size:10px; }
+
+  .route-reopen{
+    top:10px;
+    left:10px;
+    padding:9px 13px;
+    font-size:12.5px;
+  }
+
+  .locate-fab{
+    width:42px;
+    height:42px;
+    bottom:calc(env(safe-area-inset-bottom) + 76px);
+  }
+  .locate-fab svg{ width:20px; height:20px; }
+
+  .sidebar-left h1{ font-size:22px; margin-bottom:14px; }
+  .sidebar-left h2{ font-size:16px; margin-top:16px; }
+  .sidebar-left .desc-list li{ font-size:13.5px; }
+
+  .sidebar-right h2{ font-size:20px; }
+  .vt-card h3{ font-size:20px; }
+  .vt-card > p{ font-size:14px; }
+  #building-info h3{ font-size:17px; }
+  #building-info p{ font-size:13.5px; }
+
+  .mapboxgl-popup-content{
+    max-width:80vw;
+    font-size:14px;
+    padding:12px 14px;
+    padding-right:40px;
+  }
+  .mapboxgl-popup-content h3{ font-size:15px; }
+  .mapboxgl-popup-content .mapboxgl-popup-close-button{
+    top:6px;
+    right:6px;
+    width:24px;
+    height:24px;
+    font-size:18px;
+  }
+
+  .vehicle-icon{ width:38px; height:38px; font-size:20px; }
+
+  .toast{
+    top:max(12px, env(safe-area-inset-top));
+    font-size:12.5px;
+    padding:9px 14px;
+  }
+
+  .fab{ width:50px; height:50px; font-size:20px; }
+}
+
+/* Mobile kecil */
+@media (max-width:480px){
+  .sidebar-left{ padding:22px 18px; padding-top:max(26px, env(safe-area-inset-top)); }
+  .sidebar-right{ padding:22px 18px; padding-top:max(26px, env(safe-area-inset-top)); }
+
+  .sidebar-left h1{ font-size:20px; }
+  .vt-card{ padding:18px; border-radius:18px; }
+  .vt-card h3{ font-size:18px; }
+
+  .fab-group{ right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); gap:8px; }
+  .fab{ width:48px; height:48px; font-size:19px; }
+
+  .route-overlay{ max-height:50vh; }
+  .route-step{ padding:8px 10px; font-size:12.5px; }
+  .route-step .num{ width:20px; height:20px; font-size:11px; }
+}
+
+/* Mobile sangat kecil */
+@media (max-width:360px){
+  .sidebar-left,.sidebar-right{
+    width:96vw;
+    padding:18px 14px;
+  }
+  .sidebar-left h1{ font-size:18px; }
+  .sidebar-left .desc-list li{ font-size:13px; padding-left:18px; }
+  .select-box{ font-size:14px; padding:11px 12px; padding-right:34px; }
+  .btn-pick-origin{ font-size:13.5px; padding:11px 12px; }
+  .vt-card{ padding:16px; border-radius:16px; }
+  .vt-card h3{ font-size:17px; }
+  .tour-open-link{ font-size:13px; padding:10px 14px; }
+  #building-info p{ font-size:13px; }
+  .mapboxgl-popup-content{ max-width:84vw; padding:10px 12px; padding-right:38px; }
+}
+
+/* Landscape low-height phones */
+@media (max-height:480px) and (orientation:landscape){
+  .sidebar-left,.sidebar-right{
+    padding-top:14px;
+    padding-bottom:14px;
+  }
+  .sidebar-left h1{ font-size:18px; margin-bottom:10px; }
+  .sidebar-left h2{ font-size:14px; margin-top:12px; }
+}
+
+/* Pastikan tombol mapbox tidak ketutup FAB di mobile */
+@media (max-width:1023px){
+  .mapboxgl-ctrl-bottom-right{
+    bottom:calc(env(safe-area-inset-bottom) + 80px) !important;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+  <!-- =========================
+       SIDEBAR KIRI
+       ========================= -->
+  <aside class="sidebar-left" id="sidebarLeft" aria-label="Petunjuk dan Kontrol">
+    <button class="drawer-close" type="button" aria-label="Tutup panel" onclick="toggleDrawer('left', false)">&times;</button>
+
+    <h1>PETUNJUK</h1>
+
+    <ul class="desc-list">
+      <li>Saat halaman dibuka, sistem otomatis ambil lokasimu & hitung rute tercepat (izinkan akses lokasi).</li>
+      <li>Klik tombol <b>📍 Lokasi Saya</b> di kanan untuk request ulang lokasi.</li>
+      <li>Atau tekan <b>Pilih Titik Awal</b> lalu ketuk peta untuk pilih lokasi lain.</li>
+      <li>Tujuan akhir otomatis menuju Tamansari Yogyakarta.</li>
+      <li>Garis merah menunjukkan rute tercepat kendaraan.</li>
+      <li>Klik bangunan atau kolam untuk melihat informasi.</li>
+      <li>Klik tombol Virtual Tour untuk masuk ke panorama 360&deg;.</li>
+    </ul>
+
+    <h2>PILIH KENDARAAN</h2>
+    <select id="vehicle" class="select-box">
+      <option value="driving">Mobil / Roda 4</option>
+      <option value="cycling">Motor / Roda 2</option>
+    </select>
+
+    <h2>BASEMAP</h2>
+    <select id="basemap" class="select-box">
+      <option value="satellite-streets-v12">Satellite Streets</option>
+      <option value="streets-v12">Street</option>
+      <option value="light-v11">Light</option>
+      <option value="dark-v11">Dark</option>
+    </select>
+
+    <h2>PILIH TITIK AWAL</h2>
+    <button id="btnPickOrigin" class="btn-pick-origin" type="button">
+      <span>📍</span> <span id="btnPickOriginText">Pilih Titik Awal di Peta</span>
+    </button>
+  </aside>
+
+  <!-- =========================
+       MAP
+       ========================= -->
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="toast" id="toast"></div>
+
+    <!-- Floating Route Overlay (top-left) -->
+    <div class="route-overlay" id="routeOverlay" role="dialog" aria-label="Petunjuk Rute">
+      <div class="route-overlay__header">
+        <div class="route-overlay__title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 20l-5.447-2.724A2 2 0 013 15.382V5.618a2 2 0 012.553-1.894L9 5"/><path d="M15 4l5.447 2.724A2 2 0 0121 8.618v9.764a2 2 0 01-2.553 1.894L15 19"/><path d="M9 5l6-1m0 16l-6 0"/><path d="M9 5v15M15 4v15"/></svg>
+          <span id="routeOverlayTitle">Rute Tercepat</span>
+        </div>
+        <button class="route-overlay__close" type="button" aria-label="Tutup petunjuk rute" id="routeOverlayClose">&times;</button>
+      </div>
+      <div class="route-overlay__body" id="routeOverlayBody">
+        <div class="route-empty">
+          <span class="icon">🗺️</span>
+          <div>Pilih titik awal untuk melihat rute tercepat ke Tamansari Yogyakarta.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tombol untuk membuka overlay kembali setelah ditutup -->
+    <button class="route-reopen" type="button" id="routeReopen" aria-label="Buka petunjuk rute">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-8-7-8-13a8 8 0 1116 0c0 6-8 13-8 13z"/><circle cx="12" cy="9" r="3"/></svg>
+      <span>Petunjuk Rute</span>
+    </button>
+
+    <!-- Tombol Lokasi Saya (auto-detect + auto-route) -->
+    <button class="locate-fab" type="button" id="btnLocateMe" aria-label="Gunakan lokasi saya" title="Gunakan lokasi saya">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg>
+    </button>
+  </div>
+
+  <!-- =========================
+       SIDEBAR KANAN
+       ========================= -->
+  <aside class="sidebar-right" id="sidebarRight" aria-label="Virtual Tour Preview">
+    <button class="drawer-close" type="button" aria-label="Tutup panel" onclick="toggleDrawer('right', false)">&times;</button>
+
+    <h2>VIRTUAL TOUR 360&deg;</h2>
+
+    <div class="vt-card">
+      <h3>Situs Tamansari Yogyakarta</h3>
+      <p>Virtual Tour 360&deg; Situs Tamansari Yogyakarta</p>
+
+      <div class="mini-tour">
+        <iframe id="miniTourFrame" src="../virtualtour/index.htm?media-index=1&preview=1&clean=3" title="Preview Virtual Tour Tamansari Yogyakarta" loading="lazy"></iframe>
+        <a id="miniTourLink" class="mini-tour-link" href="virtualtour.html?media-index=1" aria-label="Buka Virtual Tour">Buka Virtual Tour</a>
+      </div>
+
+      <a id="openTourLink" class="tour-open-link" href="virtualtour.html?media-index=1">Lihat Lebih Besar</a>
+
+      <div id="building-info">
+        <h3>Informasi Bangunan</h3>
+        <p>Klik bangunan 3D pada peta untuk melihat sejarah singkat dan masuk langsung ke panorama bangunan tersebut.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================
+       FAB MOBILE
+       ========================= -->
+  <div class="fab-group" id="fabGroup">
+    <button class="fab" type="button" aria-label="Buka petunjuk" onclick="toggleDrawer('left', true)">
+      <span>☰</span>
+    </button>
+    <button class="fab alt" type="button" aria-label="Buka info virtual tour" onclick="toggleDrawer('right', true)">
+      <span>🏛️</span>
+      <span class="badge" id="fabBadge" style="display:none;">!</span>
+    </button>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeAllDrawers()"></div>
+
+</div>
+
+<script>
+/* ============================================================
+   STATE & UTILS
+   ============================================================ */
+const tamanSari = [110.3594, -7.8101];
+let originMarker = null;
+let vehicleMarker = null;
+let pickMode = false;
+/* Simpan titik awal terakhir supaya bisa re-route saat user ganti
+   tipe kendaraan tanpa kehilangan starting point. vehicleMarker
+   tidak bisa dipakai karena sudah dianimasi sampai ke Tamansari. */
+let lastOrigin = null;
+
+/* Tampilkan toast singkat di pojok atas peta dengan auto-dismiss
+   (default 2.2s). Pakai untuk feedback action seperti "Mencari rute". */
+function showToast(msg, ms = 2200){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ============================================================
+   DRAWER (mobile)
+   ============================================================ */
+/* Buka/tutup drawer sidebar (mobile). 'side' = 'left' atau 'right',
+   'open' = boolean. Side lain auto-tertutup saat satu side dibuka. */
+function toggleDrawer(side, open){
+  const left  = document.getElementById('sidebarLeft');
+  const right = document.getElementById('sidebarRight');
+  const back  = document.getElementById('drawerBackdrop');
+
+  if(side === 'left'){
+    if(open){ left.classList.add('open'); right.classList.remove('open'); }
+    else    { left.classList.remove('open'); }
+  } else {
+    if(open){ right.classList.add('open'); left.classList.remove('open'); }
+    else    { right.classList.remove('open'); }
+  }
+
+  const anyOpen = left.classList.contains('open') || right.classList.contains('open');
+  back.classList.toggle('show', anyOpen);
+}
+
+/* Tutup kedua sidebar drawer + backdrop. Dipakai saat klik area gelap,
+   tekan Esc, atau resize ke desktop. */
+function closeAllDrawers(){
+  document.getElementById('sidebarLeft').classList.remove('open');
+  document.getElementById('sidebarRight').classList.remove('open');
+  document.getElementById('drawerBackdrop').classList.remove('show');
+}
+
+/* Tutup drawer saat resize ke desktop */
+window.addEventListener('resize', () => {
+  if(window.innerWidth > 1023) closeAllDrawers();
+});
+
+/* ============================================================
+   MAPBOX SETUP
+   ============================================================ */
+mapboxgl.accessToken = 'pk.eyJ1Ijoic2FudHlhbmdlbGljYTEwIiwiYSI6ImNtcDRndnY5ZjAydTIyc3I3OWhsZzN4aW4ifQ.zOemODW_tdEUHJ2wHCMb2A';
+
+const map = new mapboxgl.Map({
+  container: 'map',
+  style: 'mapbox://styles/mapbox/satellite-streets-v12',
+  center: tamanSari,
+  zoom: 16,
+  pitch: 30,
+  bearing: 0,
+  antialias: true,
+  cooperativeGestures: false
+});
+
+map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+map.addControl(new mapboxgl.FullscreenControl(), 'top-right');
+
+/* GeolocateControl bawaan Mapbox (top-right). Saat user klik tombol ini,
+   kita juga auto-build rute tercepat ke Tamansari. */
+const geolocateCtl = new mapboxgl.GeolocateControl({
+  positionOptions: { enableHighAccuracy: true, timeout: 10000 },
+  trackUserLocation: false,
+  showUserHeading: true,
+  showAccuracyCircle: true
+});
+map.addControl(geolocateCtl, 'top-right');
+
+/* Saat user pakai GeolocateControl bawaan Mapbox (top-right),
+   tangkap lokasi → pasang marker pulse → auto-build rute tercepat. */
+geolocateCtl.on('geolocate', (e) => {
+  const coords = [e.coords.longitude, e.coords.latitude];
+  placeUserLocationMarker(coords);
+  routeFrom(coords, { source: 'auto' });
+});
+
+/* Handler error dari GeolocateControl: tampilkan toast jelas
+   sesuai jenis error (izin ditolak, GPS tidak tersedia, dll). */
+geolocateCtl.on('error', (err) => {
+  let msg = 'Gagal mengambil lokasi. Coba lagi.';
+  if(err && err.code === 1) msg = 'Izin lokasi ditolak. Aktifkan di browser.';
+  showToast(msg, 3200);
+});
+
+/* ============================================================
+   LAYER LOADER
+   ============================================================ */
+/* Tambahkan source GeoJSON Tamansari + 3 layer:
+   - bangunan-3d (fill-extrusion 3D bangunan utama)
+   - kolam (fill biru untuk Umbul Muncar/Binangun/Kuras)
+   - outline (stroke putih halus untuk semua fitur)
+   Idempotent: skip kalau source/layer sudah ada (penting saat ganti basemap). */
+function loadTamansariLayers(){
+  if(!map.getSource('tamansari')){
+    map.addSource('tamansari', {
+      type: 'geojson',
+      data: '../assets/data/tamansari.geojson'
+    });
+  }
+
+  if(!map.getLayer('bangunan-3d')){
+    map.addLayer({
+      id: 'bangunan-3d',
+      type: 'fill-extrusion',
+      source: 'tamansari',
+      filter: [
+        'any',
+        ['has','GEDHONG TEMANTEN'],
+        ['has','GEDHONG PANGUNJUKAN'],
+        ['has','GAPURO PANGGUNG'],
+        ['has','GEDHONG SEKAWAN'],
+        ['has','GEDHONG_SEKAWAN'],
+        ['has','MASUK UMBUL'],
+        ['has','KOMPLEK BINANGUL'],
+        ['has','PINTU KELUAR'],
+        ['has','GAPURO AGUNG'],
+        ['has','GEDHONG LOPO LOPO']
+      ],
+      paint: {
+        'fill-extrusion-color': '#9b6b43',
+        'fill-extrusion-height': ['to-number', ['get','height']],
+        'fill-extrusion-base': 0,
+        'fill-extrusion-opacity': 0.85
+      }
+    });
+  }
+
+  if(!map.getLayer('kolam')){
+    map.addLayer({
+      id: 'kolam',
+      type: 'fill',
+      source: 'tamansari',
+      filter: [
+        'any',
+        ['has','UMBUL MUNCAR'],
+        ['has','UMBUL  BINANGUN'],
+        ['has','UMBUL KURAS']
+      ],
+      paint: {
+        'fill-color': '#38bdf8',
+        'fill-opacity': 0.65
+      }
+    });
+  }
+
+  if(!map.getLayer('outline')){
+    map.addLayer({
+      id: 'outline',
+      type: 'line',
+      source: 'tamansari',
+      paint: {
+        'line-color': '#f5e6d3',
+        'line-width': 0.7,
+        'line-opacity': 0.45
+      }
+    });
+  }
+}
+
+/* Saat peta selesai load: pasang layer Tamansari & resize untuk
+   memastikan canvas Mapbox match container size. */
+map.on('load', () => {
+  loadTamansariLayers();
+  map.resize();
+});
+
+/* Pastikan map ter-resize saat orientasi berubah */
+window.addEventListener('orientationchange', () => setTimeout(() => map.resize(), 200));
+window.addEventListener('resize', () => map.resize());
+
+/* ============================================================
+   POPUP DATA BANGUNAN
+   ============================================================ */
+const tourTargets = {
+  Gedhong_Temanten: {
+    mediaIndex: 1,
+    title: 'Gedhong Temanten',
+    history: 'Gedhong Temanten yang dalam bahasa jawa berarti pasangan atau pengantin, Pada masa Kesultanan Yogyakarta, tata ruang di lingkungan keraton sangat memperhatikan norma sosial, adat, serta etika pergaulan antara laki-laki dan perempuan yang bukan mahram. Oleh karena itu, penataan ruang di Gedhong Temanten dibuat terpisah antara laki-laki dan perempuan. Bagian utara dan selatan bangunan difungsikan secara berbeda untuk menjaga keteraturan dan privasi sesuai budaya serta nilai-nilai kesopanan yang berlaku pada masa itu.'
+  },
+  Gedhong_Pangunjukan: {
+    mediaIndex: 1,
+    title: 'Gedhong Pangunjukan',
+    history: 'Gedhong Pangunjukan berfungsi sebagai penyajian hidangan serta minuman bagi Sultan dan Keluarga Keraton.'
+  },
+  Gapuro_Panggung: {
+    mediaIndex: 3,
+    title: 'Gapuro Panggung',
+    history: 'Gapuro Pangggung pada masa Kesultanan Yogyakarta berfungsi sebagai tempat pengamatan dan menikmati pemandangan kawasan taman kerajaan. Bangunan ini digunakan oleh Sultan dan keluarga kerajaan untuk melihat area Tamansari dari sisi barat maupun timur serta melakukan pengawasan terhadap kawasan di sekitarnya.'
+  },
+  Gedhong_Sekawan1: {
+    mediaIndex: 12,
+    title: 'Gedhong Sekawan',
+    history: 'Gedhong Sekawan difungsikan sebagai ruang pembelajaran untuk membentuk kepribadian, tata krama, serta keterampilan perempuan bangsawan sesuai dengan adat dan aturan yang berlaku di lingkungan Keraton Yogyakarta. Para putri kerajaan diajarkan berbagai keterampilan tradisional dan etika kehidupan keraton, seperti tata cara berpakaian adat Jawa, penggunaan jarik, seni tari tradisional, memainkan gamelan, hingga tradisi menyirih.'
+  },
+  Gedhong_Sekawan2: {
+    mediaIndex: 19,
+    title: 'Gedhong Sekawan',
+    history: 'Gedhong Sekawan difungsikan sebagai ruang pembelajaran untuk membentuk kepribadian, tata krama, serta keterampilan perempuan bangsawan sesuai dengan adat dan aturan yang berlaku di lingkungan Keraton Yogyakarta. Para putri kerajaan diajarkan berbagai keterampilan tradisional dan etika kehidupan keraton, seperti tata cara berpakaian adat Jawa, penggunaan jarik, seni tari tradisional, memainkan gamelan, hingga tradisi menyirih.'
+  },
+  Gedhong_Sekawan3: {
+    mediaIndex: 20,
+    title: 'Gedhong Sekawan',
+    history: 'Gedhong Sekawan difungsikan sebagai ruang pembelajaran untuk membentuk kepribadian, tata krama, serta keterampilan perempuan bangsawan sesuai dengan adat dan aturan yang berlaku di lingkungan Keraton Yogyakarta. Para putri kerajaan diajarkan berbagai keterampilan tradisional dan etika kehidupan keraton, seperti tata cara berpakaian adat Jawa, penggunaan jarik, seni tari tradisional, memainkan gamelan, hingga tradisi menyirih.'
+  },
+  Gedhong_Sekawan4: {
+    mediaIndex: 25,
+    title: 'Gedhong Sekawan',
+    history: 'Gedhong Sekawan difungsikan sebagai ruang pembelajaran untuk membentuk kepribadian, tata krama, serta keterampilan perempuan bangsawan sesuai dengan adat dan aturan yang berlaku di lingkungan Keraton Yogyakarta. Para putri kerajaan diajarkan berbagai keterampilan tradisional dan etika kehidupan keraton, seperti tata cara berpakaian adat Jawa, penggunaan jarik, seni tari tradisional, memainkan gamelan, hingga tradisi menyirih.'
+  },
+  Masuk_Umbul: {
+    mediaIndex: 27,
+    title: 'Masuk Umbul',
+    history: 'Area masuk Umbul mengarahkan pengunjung menuju komplek Binangul dan 3 Umbul Tamansari Yogyakarta.'
+  },
+  Komplek_Binangul1: {
+    mediaIndex: 45,
+    title: 'Komplek Binangul',
+    history: 'Bagian utara Komplek Binangul di Tamansari pada masa dahulu digunakan sebagai tempat berganti pakaian bagi putri-putri kerajaan sebelum dan sesudah memasuki area pemandian. Ruangan tersebut menjadi bagian penting dalam mendukung aktivitas keluarga kerajaan di Tamansari dengan tetap menjaga kenyamanan, privasi, dan tata krama lingkungan keraton. Seiring berjalannya waktu dan berkembangnya fungsi Tamansari sebagai situs wisata budaya dan sejarah, bagian utara komplek tersebut kini dialihfungsikan menjadi ruang pameran. Ruang ini digunakan untuk menampilkan berbagai informasi mengenai kehidupan dan budaya Keraton Yogyakarta pada masa lampau, termasuk koleksi rempah-rempah tradisional serta lukisan bernilai historis dan budaya.'
+  },
+  Komplek_Binangul2: {
+    mediaIndex: 31,
+    title: 'Komplek Binangul',
+    history: 'Di sisi timur Komplek Binangun terdapat ruang perawatan putri kerajaan yang digunakan untuk pijat tradisional, sauna, dan luluran sebagai bagian dari tradisi perawatan tubuh bangsawan keraton. Sementara itu, sisi barat digunakan sebagai tempat meletakkan dan menyimpan pakaian para putri sebelum dan sesudah memasuki area pemandian.'
+  },
+  Pintu_Keluar: {
+    mediaIndex: 42,
+    title: 'Pintu Keluar',
+    history: 'Pintu Keluar menjadi akses akhir dari alur kunjungan pada Situs Tamansari Yogyakarta.'
+  },
+  Gapuro_Agung: {
+    mediaIndex: 54,
+    title: 'Gapuro Agung',
+    history: 'Gapuro Agung merupakan gerbang utama di Tamansari yang pada masa dahulu digunakan sebagai pintu masuk resmi bagi Sri Sultan Hamengkubuwono I dan keluarga kerajaan Kesultanan Yogyakarta. Bangunan ini memiliki fungsi penting sebagai akses utama menuju kompleks taman kerajaan yang bersifat privat dan eksklusif. Sebagai gerbang utama, Gapuro Agung menjadi simbol kehormatan dan kewibawaan kerajaan. Melalui pintu inilah Sri Sultan Hamengkubuwono I memasuki Tamansari untuk melakukan berbagai aktivitas kerajaan.'
+  },
+  Umbul_Muncar: {
+    mediaIndex: 51,
+    title: 'Umbul Muncar',
+    history: 'Umbul Muncar namanya berasal dari kata “muncar” atau “muncrat" yang merujuk pada air yang memancar keluar dari dalam tanah. Kolam ini dahulu digunakan sebagai tempat bermain air bagi anak-anak perempuan kerajaan yang masih berusia kecil, khususnya yang telah mulai memahami aktivitas bermain dan berinteraksi di lingkungan pemandian kerajaan.'
+  },
+  Umbul_Binangun: {
+    mediaIndex: 51,
+    title: 'Umbul Binangun',
+    history: 'Umbul Binangun merupakan kolam pemandian utama di Situs Tamansari yang diperuntukkan bagi putri-putri kerajaan yang telah memasuki usia remaja. Nama “Binangun” berasal dari kata “bangun” atau “membangun,” yang memiliki makna pembinaan, pendidikan, dan proses pendewasaan. Kolam ini digunakan sebagai tempat melatih kemampuan fisik serta pembentukan karakter para putri kerajaan. Di tempat ini mereka belajar berenang, menyelam, serta melatih kemampuan menahan napas di dalam air. Aktivitas tersebut tidak hanya bertujuan untuk rekreasi, tetapi juga sebagai bagian dari pendidikan jasmani dan pembentukan kedisiplinan bagi perempuan bangsawan keraton.'
+  },
+  Umbul_Kuras: {
+    mediaIndex: 36,
+    title: 'Umbul Kuras',
+    history: 'Umbul Kuras merupakan kolam pemandian yang diperuntukkan bagi perempuan dewasa di lingkungan kerajaan. Nama “Kuras” berkaitan dengan sistem aliran air yang keluar dari kolam dan kemudian mengalir menuju Kali Winongo sebagai bagian dari sistem sirkulasi air Tamansari. Kolam ini memiliki makna simbolis mengenai proses kedewasaan dan penyucian diri. Air yang terus mengalir keluar dari kolam melambangkan perjalanan kehidupan, kematangan, serta pembersihan lahir dan batin dalam filosofi budaya Jawa.'
+  },
+  Gedhong_LopoLopo: {
+    mediaIndex: 53,
+    title: 'Gedhong Lopo-Lopo',
+    history: 'Gedhong Lopo-Lopo merupakan salah satu bagian bangunan di kawasan Taman Sari yang pada masa dahulu masih berdiri sebagai bagian dari kompleks taman kerajaan Kesultanan Yogyakarta. Namun, bangunan tersebut saat ini sudah tidak lagi utuh karena mengalami kerusakan akibat gempa bumi yang pernah melanda wilayah Yogyakarta. Dahulu bangunan ini digunakan sebagai tempat persinggahan dan peristirahatan sementara bagi Sri Sultan sebelum menuju ruang utama tempat beliau beristirahat bersama permaisuri.'
+  }
+};
+
+/* Ambil nama bangunan dari properties GeoJSON. GeoJSON Tamansari
+   pakai field per-bangunan (mis. "GEDHONG TEMANTEN": 1) -- ambil
+   value pertama yg truthy. Fallback ke "Tamansari Yogyakarta". */
+function getFeatureName(props){
+  return Object.values(props).find(Boolean) || 'Tamansari Yogyakarta';
+}
+
+/* Ambil data tour target (mediaIndex, judul, sejarah) berdasarkan
+   nama bangunan. Kalau tidak ada di mapping, kembalikan default
+   yang aman supaya popup tetap bisa render. */
+function getTourTarget(name){
+  return tourTargets[name] || {
+    mediaIndex: 1,
+    title: String(name).replace(/_/g, ' '),
+    history: 'Objek ini merupakan bagian dari Situs Taman Sari Yogyakarta.'
+  };
+}
+
+/* Escape karakter HTML berbahaya (& < > ") sebelum inject ke innerHTML.
+   Wajib dipakai untuk teks dinamis dari data agar tidak jadi XSS vector. */
+function escapeHtml(s){
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+/* Saat user klik bangunan/kolam, buat:
+   1. Popup ringkas di peta dengan tombol "Lihat Panorama Ini"
+   2. Update preview iframe + info panel kanan dengan sejarah lengkap
+   Di mobile, tampilkan toast yang mengarahkan ke panel kanan. */
+function createPopup(e){
+  const props  = e.features[0].properties;
+  const nama   = getFeatureName(props);
+  const target = getTourTarget(nama);
+  const tourUrl    = `virtualtour.html?media-index=${target.mediaIndex}`;
+  const previewUrl = `../virtualtour/index.htm?media-index=${target.mediaIndex}&preview=1&clean=3`;
+
+  document.getElementById('miniTourFrame').src = previewUrl;
+  document.getElementById('miniTourLink').href = tourUrl;
+  document.getElementById('openTourLink').href = tourUrl;
+
+  document.getElementById('building-info').innerHTML = `
+    <h3>${escapeHtml(target.title)}</h3>
+    <p>${escapeHtml(target.history)}</p>
+    <a href="${tourUrl}" class="popup-btn">Lihat Panorama Ini</a>
+  `;
+
+  new mapboxgl.Popup({ maxWidth: '80vw', closeButton: true })
+    .setLngLat(e.lngLat)
+    .setHTML(`
+      <h3>${escapeHtml(target.title)}</h3>
+      <a class="popup-btn" href="${tourUrl}">Lihat Panorama Ini</a>
+    `)
+    .addTo(map);
+
+  /* Di mobile, beri tahu user buka panel kanan untuk lihat detail */
+  if(window.innerWidth <= 1023){
+    const badge = document.getElementById('fabBadge');
+    if(badge) badge.style.display = 'flex';
+    showToast('Info bangunan tersedia. Ketuk ikon 🏛️ kanan bawah untuk detail.', 2800);
+  }
+}
+
+map.on('click', 'bangunan-3d', createPopup);
+map.on('click', 'kolam', createPopup);
+
+map.on('mouseenter', 'bangunan-3d', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'bangunan-3d', () => map.getCanvas().style.cursor = '');
+map.on('mouseenter', 'kolam',        () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'kolam',        () => map.getCanvas().style.cursor = '');
+
+/* ============================================================
+   ROUTE OVERLAY  (floating panel di atas map)
+   ============================================================ */
+const routeOverlay      = document.getElementById('routeOverlay');
+const routeOverlayBody  = document.getElementById('routeOverlayBody');
+const routeOverlayClose = document.getElementById('routeOverlayClose');
+const routeOverlayTitle = document.getElementById('routeOverlayTitle');
+const routeReopenBtn    = document.getElementById('routeReopen');
+
+let hasRoute = false;
+
+/* Tampilkan overlay petunjuk rute & sembunyikan tombol re-open. */
+function showRouteOverlay(){
+  routeOverlay.classList.add('show');
+  routeReopenBtn.classList.remove('show');
+}
+
+/* Sembunyikan overlay; tampilkan tombol re-open kalau sudah ada
+   rute supaya user bisa buka lagi tanpa kehilangan data. */
+function hideRouteOverlay(){
+  routeOverlay.classList.remove('show');
+  /* Tampilkan tombol re-open hanya kalau sudah ada rute */
+  if(hasRoute) routeReopenBtn.classList.add('show');
+}
+
+routeOverlayClose.addEventListener('click', hideRouteOverlay);
+routeReopenBtn.addEventListener('click', showRouteOverlay);
+
+/* Render state "kosong" di overlay (belum ada rute / error).
+   Pesan kustom bisa di-pass via parameter. */
+function setOverlayEmpty(message){
+  routeOverlayTitle.textContent = 'Rute Tercepat';
+  routeOverlayBody.innerHTML = `
+    <div class="route-empty">
+      <span class="icon">🗺️</span>
+      <div>${message || 'Pilih titik awal untuk melihat rute tercepat ke Tamansari Yogyakarta.'}</div>
+    </div>
+  `;
+}
+
+/* Render state "loading" di overlay saat sedang fetch rute dari Mapbox API. */
+function setOverlayLoading(){
+  routeOverlayTitle.textContent = 'Mencari Rute Tercepat...';
+  routeOverlayBody.innerHTML = `
+    <div class="route-empty">
+      <span class="icon">⏳</span>
+      <div>Menghitung jalur tercepat ke Tamansari Yogyakarta.</div>
+    </div>
+  `;
+  showRouteOverlay();
+}
+
+/* Tampilkan overlay default saat halaman dibuka (desktop & mobile) */
+showRouteOverlay();
+
+/* ============================================================
+   PILIH TITIK AWAL  (mobile-friendly)
+   ============================================================ */
+const btnPickOrigin = document.getElementById('btnPickOrigin');
+const btnPickOriginText = document.getElementById('btnPickOriginText');
+
+/* Toggle pickMode: aktif → peta jadi cursor crosshair, klik berikutnya
+   dianggap sebagai pemilihan titik awal. Klik tombol lagi untuk batal. */
+btnPickOrigin.addEventListener('click', () => {
+  pickMode = !pickMode;
+  if(pickMode){
+    btnPickOrigin.classList.add('active');
+    btnPickOriginText.textContent = 'Ketuk peta untuk memilih...';
+    map.getCanvas().style.cursor = 'crosshair';
+    showToast('Ketuk lokasi mana saja di peta untuk titik awal.');
+    /* Di mobile, tutup drawer agar map terlihat */
+    if(window.innerWidth <= 1023) closeAllDrawers();
+  } else {
+    btnPickOrigin.classList.remove('active');
+    btnPickOriginText.textContent = 'Pilih Titik Awal di Peta';
+    map.getCanvas().style.cursor = '';
+  }
+});
+
+/* Click handler global pada peta: hanya bertindak saat pickMode aktif.
+   Skip kalau user klik bangunan/kolam (dipegang oleh layer click handler
+   terpisah) untuk menghindari konflik. */
+map.on('click', (e) => {
+  const features = map.queryRenderedFeatures(e.point, { layers: ['bangunan-3d', 'kolam'] });
+  if(features.length > 0 && !pickMode) return;
+
+  if(pickMode){
+    pickMode = false;
+    btnPickOrigin.classList.remove('active');
+    btnPickOriginText.textContent = 'Pilih Titik Awal di Peta';
+    map.getCanvas().style.cursor = '';
+    routeFrom([e.lngLat.lng, e.lngLat.lat], { source: 'manual' });
+  }
+});
+
+/* Double-click sebagai shortcut desktop untuk pilih titik awal cepat
+   tanpa perlu aktifkan pickMode dulu. Mobile pakai tombol manual. */
+map.on('dblclick', (e) => {
+  e.preventDefault && e.preventDefault();
+  routeFrom([e.lngLat.lng, e.lngLat.lat], { source: 'manual' });
+});
+
+/* ============================================================
+   AUTO-DETECT CURRENT LOCATION  (tombol Lokasi Saya + auto on load)
+   ============================================================ */
+const btnLocateMe = document.getElementById('btnLocateMe');
+let userLocationMarker = null;
+let isLocating = false;
+
+/* Pasang/replace marker custom "Lokasi Saya" (titik biru + ring pulse).
+   Punya popup ringkas kalau diklik. */
+function placeUserLocationMarker(coords){
+  if(userLocationMarker) userLocationMarker.remove();
+  const el = document.createElement('div');
+  el.className = 'user-location-marker';
+  el.innerHTML = '<div class="pulse"></div><div class="dot"></div>';
+  userLocationMarker = new mapboxgl.Marker({ element: el, anchor: 'center' })
+    .setLngLat(coords)
+    .setPopup(new mapboxgl.Popup({ offset: 14, closeButton: false }).setHTML(
+      '<strong>Lokasi Saya</strong><br><span style="font-size:12px;color:#6b7280">Akurasi GPS perangkat</span>'
+    ))
+    .addTo(map);
+}
+
+/* Inti: minta GPS user lalu auto-build rute tercepat ke Tamansari.
+   - opts.silent = true: mode auto-trigger di page load (tanpa toast spam).
+   - opts.silent = false (default): mode tombol manual (toast & error msg eksplisit).
+   Simpan status izin di sessionStorage untuk respect user choice di refresh. */
+function locateAndRoute(opts = {}){
+  const isAuto = !!opts.silent; /* silent=true: auto-trigger di load, jangan toast spam */
+
+  if(!('geolocation' in navigator)){
+    if(!isAuto) showToast('Browser tidak mendukung deteksi lokasi.', 2800);
+    return Promise.resolve(false);
+  }
+
+  if(isLocating) return Promise.resolve(false);
+  isLocating = true;
+
+  btnLocateMe.classList.add('loading');
+  btnLocateMe.disabled = true;
+
+  if(!isAuto){
+    showToast('Mengambil lokasi Anda...');
+  }
+  showRouteOverlay();
+  setOverlayLoading();
+
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        isLocating = false;
+        btnLocateMe.classList.remove('loading');
+        btnLocateMe.disabled = false;
+        const coords = [pos.coords.longitude, pos.coords.latitude];
+        placeUserLocationMarker(coords);
+        /* Smooth fly ke user lalu hitung rute tercepat */
+        map.flyTo({ center: coords, zoom: 16, speed: 1.2, curve: 1.4 });
+        routeFrom(coords, { source: 'auto' });
+        /* Tandai bahwa user sudah memberikan izin */
+        try { sessionStorage.setItem('geoPermission', 'granted'); } catch(e){}
+        resolve(true);
+      },
+      (err) => {
+        isLocating = false;
+        btnLocateMe.classList.remove('loading');
+        btnLocateMe.disabled = false;
+
+        if(err.code === 1){
+          /* Izin ditolak -- ingat supaya tidak auto-prompt lagi di load */
+          try { sessionStorage.setItem('geoPermission', 'denied'); } catch(e){}
+        }
+
+        let msg = 'Gagal mengambil lokasi.';
+        if(err.code === 1) msg = 'Izin lokasi ditolak. Pilih titik awal manual atau aktifkan izin di browser.';
+        else if(err.code === 2) msg = 'Lokasi tidak tersedia. Coba lagi.';
+        else if(err.code === 3) msg = 'Permintaan lokasi timeout. Coba lagi.';
+
+        /* Saat auto-trigger, hanya tampilkan pesan halus di overlay,
+           jangan spam toast yang mengganggu pertama kali masuk. */
+        if(isAuto){
+          setOverlayEmpty('Klik tombol 📍 di kanan untuk gunakan lokasi GPS, atau pakai "Pilih Titik Awal" di panel kiri.');
+        } else {
+          showToast(msg, 3400);
+          setOverlayEmpty('Tidak dapat mendeteksi lokasi Anda. Pakai tombol "Pilih Titik Awal" di panel.');
+        }
+        resolve(false);
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    );
+  });
+}
+
+btnLocateMe.addEventListener('click', () => locateAndRoute({ silent: false }));
+
+/* Auto-trigger lokasi saat halaman pertama dibuka.
+   - Skip kalau session ini user sudah pernah menolak izin (privacy).
+   - Pakai Permissions API jika tersedia: state 'denied' = jangan prompt.
+   - State 'granted'/'prompt' = panggil locateAndRoute mode silent. */
+function tryAutoLocateOnLoad(){
+  /* Skip kalau user sebelumnya sudah menolak izin */
+  let prev = null;
+  try { prev = sessionStorage.getItem('geoPermission'); } catch(e){}
+  if(prev === 'denied') return;
+
+  /* Cek Permissions API kalau tersedia: kalau status 'denied',
+     jangan auto-prompt. */
+  if(navigator.permissions && navigator.permissions.query){
+    navigator.permissions.query({ name: 'geolocation' })
+      .then((result) => {
+        if(result.state === 'denied'){
+          setOverlayEmpty('Izin lokasi diblokir. Klik tombol 📍 untuk request ulang, atau pakai "Pilih Titik Awal".');
+          return;
+        }
+        /* state === 'granted' atau 'prompt' -- aman untuk auto-trigger */
+        locateAndRoute({ silent: true });
+      })
+      .catch(() => {
+        /* Permissions API gagal -- tetap coba locate */
+        locateAndRoute({ silent: true });
+      });
+  } else {
+    /* Browser lawas tanpa Permissions API -- coba langsung */
+    locateAndRoute({ silent: true });
+  }
+}
+
+/* Tunggu peta load, beri delay 600ms supaya overlay sempat render
+   sebelum browser munculkan dialog izin lokasi. */
+map.on('load', () => {
+  setTimeout(tryAutoLocateOnLoad, 600);
+});
+
+/* ============================================================
+   BUILD ROUTE
+   ============================================================ */
+/* Hitung & gambar rute tercepat dari titik 'start' ke Tamansari.
+   - Pakai Mapbox Directions API sesuai vehicleType (driving/cycling).
+   - opts.source = 'auto' dari GPS, 'manual' dari pickMode/dblclick.
+   - Render polyline merah, marker kendaraan, animasi sepanjang rute,
+     dan update overlay dengan summary + step-by-step instructions. */
+async function routeFrom(start, opts = {}){
+  const vehicleType = document.getElementById('vehicle').value;
+
+  /* Simpan untuk re-route saat user ganti kendaraan */
+  lastOrigin = [start[0], start[1]];
+
+  if(originMarker)  originMarker.remove();
+  if(vehicleMarker) vehicleMarker.remove();
+
+  /* Marker titik awal -- biru kalau auto-detect, merah kalau manual.
+     Kalau auto, marker user-location pulse sudah ada, jadi origin
+     marker dibikin kecil/transparan saja. */
+  if(opts.source !== 'auto'){
+    originMarker = new mapboxgl.Marker({ color: '#1d4ed8' })
+      .setLngLat(start)
+      .addTo(map);
+  }
+
+  const vehicleEl = document.createElement('div');
+  vehicleEl.className = 'vehicle-marker';
+  vehicleEl.innerHTML = vehicleType === 'cycling'
+    ? '<div class="vehicle-icon">🏍️</div>'
+    : '<div class="vehicle-icon">🚗</div>';
+
+  vehicleMarker = new mapboxgl.Marker(vehicleEl).setLngLat(start).addTo(map);
+
+  setOverlayLoading();
+  showToast('Mencari rute tercepat...');
+
+  try{
+    const url = `https://api.mapbox.com/directions/v5/mapbox/${vehicleType}/${start[0]},${start[1]};${tamanSari[0]},${tamanSari[1]}?alternatives=false&geometries=geojson&overview=full&steps=true&language=id&access_token=${mapboxgl.accessToken}`;
+    const res  = await fetch(url);
+    const json = await res.json();
+
+    if(!json.routes || json.routes.length === 0){
+      setOverlayEmpty('Rute tidak ditemukan dari titik tersebut. Coba titik lain.');
+      showToast('Rute tidak ditemukan. Coba titik lain.', 2600);
+      return;
+    }
+
+    const data  = json.routes[0];
+    const route = data.geometry;
+
+    const distance = (data.distance / 1000).toFixed(2);
+    const duration = (data.duration / 60).toFixed(0);
+    const kendaraanText = vehicleType === 'cycling' ? '🏍️ Motor' : '🚗 Mobil';
+
+    /* ====== DRAW ROUTE ====== */
+    if(map.getSource('route')){
+      map.removeLayer('route');
+      map.removeSource('route');
+    }
+    map.addSource('route', {
+      type: 'geojson',
+      data: { type: 'Feature', properties: {}, geometry: route }
+    });
+    map.addLayer({
+      id: 'route',
+      type: 'line',
+      source: 'route',
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': '#ff0000',
+        'line-width': 6,
+        'line-opacity': 0.9,
+        'line-blur': 0.5
+      }
+    });
+
+    /* Smooth fit ke seluruh rute. Berikan padding ekstra di kiri untuk
+       menghindari overlay route panel di desktop. */
+    const coordinates = route.coordinates;
+    const bounds = coordinates.reduce(
+      (b, c) => b.extend(c),
+      new mapboxgl.LngLatBounds(coordinates[0], coordinates[0])
+    );
+    const isMobile  = window.innerWidth <= 768;
+    const isTablet  = window.innerWidth <= 1023;
+    map.fitBounds(bounds, {
+      padding: {
+        top:    isMobile ? 70 : 80,
+        bottom: isMobile ? 60 : 80,
+        left:   isTablet ? 30 : 380,   /* hindarkan overlap overlay kiri di desktop */
+        right:  isMobile ? 40 : 80
+      },
+      duration: 900,
+      essential: true
+    });
+
+    /* Animasi marker kendaraan menyusuri rute frame-by-frame
+       (preview visual; tidak mengganggu navigasi user). */
+    let i = 0;
+    function animate(){
+      if(i < coordinates.length){
+        vehicleMarker.setLngLat(coordinates[i]);
+        i++;
+        requestAnimationFrame(animate);
+      }
+    }
+    animate();
+
+    /* ====== RENDER OVERLAY (info + steps) ====== */
+    hasRoute = true;
+    renderRouteOverlay({
+      kendaraan: kendaraanText,
+      distance,
+      duration,
+      steps: data.legs[0].steps,
+      source: opts.source
+    });
+    showRouteOverlay();
+
+    showToast(opts.source === 'auto'
+      ? 'Rute tercepat dari lokasimu siap!'
+      : 'Rute tercepat berhasil dibuat.',
+      2400
+    );
+
+  } catch(err){
+    console.error(err);
+    setOverlayEmpty('Gagal mengambil rute. Periksa koneksi internet.');
+    showToast('Gagal mengambil rute. Periksa koneksi internet.', 3200);
+  }
+}
+
+/* ============================================================
+   RENDER ROUTE OVERLAY  (summary + steps)
+   ============================================================ */
+/* Render konten overlay rute: summary 3-kolom (kendaraan/jarak/durasi)
+   + daftar langkah-langkah. Title berbeda kalau source = 'auto'. */
+function renderRouteOverlay({ kendaraan, distance, duration, steps, source }){
+  routeOverlayTitle.textContent = source === 'auto' ? 'Rute dari Lokasi Saya' : 'Rute Tercepat';
+
+  const stepsHtml = steps.map((step, idx) => {
+    const dist = (step.distance / 1000).toFixed(2);
+    const text = translateInstruction(step.maneuver.instruction || '');
+    return `
+      <div class="route-step">
+        <div class="num">${idx + 1}</div>
+        <div class="text">
+          ${escapeHtml(text)}
+          <span class="dist">${dist} km</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  routeOverlayBody.innerHTML = `
+    <div class="route-summary">
+      <div class="stat"><span class="label">Kendaraan</span><span class="value">${escapeHtml(kendaraan)}</span></div>
+      <div class="stat"><span class="label">Jarak</span><span class="value">${distance} km</span></div>
+      <div class="stat"><span class="label">Estimasi</span><span class="value">${duration} mnt</span></div>
+    </div>
+    <div class="route-steps-title">Petunjuk Rute</div>
+    ${stepsHtml || '<div class="route-empty"><div>Tidak ada petunjuk detail.</div></div>'}
+  `;
+
+  /* Reset scroll ke atas */
+  routeOverlayBody.scrollTop = 0;
+}
+
+/* Translate instruksi rute Mapbox dari English → Bahasa Indonesia.
+   Hanya replace pola umum (turn left/right, continue, dll) — fallback
+   ke teks English asli kalau pola tidak match. */
+function translateInstruction(instruction){
+  const replacements = [
+    [/Turn right onto/gi, 'Belok kanan ke'],
+    [/Turn left onto/gi, 'Belok kiri ke'],
+    [/Turn right/gi, 'Belok kanan'],
+    [/Turn left/gi, 'Belok kiri'],
+    [/Continue onto/gi, 'Lanjut ke'],
+    [/Continue on/gi, 'Lanjut di'],
+    [/Continue/gi, 'Lurus terus'],
+    [/Keep right/gi, 'Tetap di kanan'],
+    [/Keep left/gi, 'Tetap di kiri'],
+    [/Slight right/gi, 'Belok sedikit ke kanan'],
+    [/Slight left/gi, 'Belok sedikit ke kiri'],
+    [/Sharp right/gi, 'Belok tajam ke kanan'],
+    [/Sharp left/gi, 'Belok tajam ke kiri'],
+    [/U-turn/gi, 'Putar balik'],
+    [/Your destination is on the right/gi, 'Tujuan berada di kanan'],
+    [/Your destination is on the left/gi, 'Tujuan berada di kiri'],
+    [/Destination will be on the right/gi, 'Tujuan berada di kanan'],
+    [/Destination will be on the left/gi, 'Tujuan berada di kiri'],
+    [/You have arrived/gi, 'Anda telah tiba'],
+    [/Head/gi, 'Mulai perjalanan'],
+    [/Merge/gi, 'Masuk ke'],
+    [/Take the ramp/gi, 'Masuk jalur'],
+    [/At the roundabout/gi, 'Di bundaran'],
+    [/Exit the roundabout/gi, 'Keluar bundaran'],
+    [/\bDrive\b/g, 'Lewati'],
+    [/\bdrive\b/g, 'lewati'],
+    [/\btoward\b/gi, 'menuju'],
+    [/\btowards\b/gi, 'menuju'],
+    [/\bonto\b/gi, 'ke'],
+    [/\bto stay on\b/gi, 'tetap di'],
+    [/\bnorth\b/gi, 'utara'],
+    [/\bsouth\b/gi, 'selatan'],
+    [/\beast\b/gi, 'timur'],
+    [/\bwest\b/gi, 'barat'],
+    [/\bbicycle\b/gi, 'kendaraan']
+  ];
+  let out = String(instruction);
+  for(const [re, to] of replacements) out = out.replace(re, to);
+  return out;
+}
+
+/* ============================================================
+   AUTO RE-ROUTE saat user ganti kendaraan (kalau sudah ada rute)
+   ============================================================ */
+/* Saat user ganti tipe kendaraan: kalau sudah ada rute,
+   re-fetch dengan tipe baru pakai titik awal yg sama.
+   Pakai lastOrigin (titik awal asli) -- BUKAN vehicleMarker.getLngLat()
+   karena marker kendaraan sudah dianimasi sampai ke Tamansari. */
+document.getElementById('vehicle').addEventListener('change', () => {
+  if(!hasRoute || !lastOrigin) return;
+  routeFrom([lastOrigin[0], lastOrigin[1]], { source: 'manual' });
+});
+
+/* ============================================================
+   BASEMAP SWITCHER
+   ============================================================ */
+/* Switch basemap (Satellite/Street/Light/Dark). Setelah style baru
+   load, re-add layer Tamansari karena setStyle() menghapus semua
+   custom layer/source. */
+document.getElementById('basemap').addEventListener('change', function(){
+  const styleUrl = 'mapbox://styles/mapbox/' + this.value;
+  map.setStyle(styleUrl);
+  map.once('style.load', () => {
+    loadTamansariLayers();
+    /* Re-add route jika ada */
+    if(originMarker){
+      const cur = originMarker.getLngLat();
+      /* tidak auto re-route, biarkan user pilih ulang. cuma re-add titik */
+    }
+  });
+});
+
+/* ============================================================
+   SAFE iframe load timeout (jika preview lambat di mobile)
+   ============================================================ */
+/* Safety check: log warning kalau iframe preview Virtual Tour belum
+   load setelah 8 detik. Tidak melakukan apa-apa lagi (iframe akan
+   tetap mencoba load di background). */
+(function(){
+  const f = document.getElementById('miniTourFrame');
+  if(!f) return;
+  let loaded = false;
+  f.addEventListener('load', () => loaded = true);
+  setTimeout(() => {
+    if(!loaded){
+      /* tidak menghapus, hanya log */
+      console.warn('Mini tour preview lambat dimuat.');
+    }
+  }, 8000);
+})();
+
+/* ============================================================
+   Tutup drawer dengan ESC (desktop)
+   ============================================================ */
+/* Tutup drawer dengan Escape (desktop). Tidak menutup overlay rute. */
+document.addEventListener('keydown', (e) => {
+  if(e.key === 'Escape') closeAllDrawers();
+});
+
+/* Reset badge ketika user buka panel kanan */
+document.getElementById('sidebarRight').addEventListener('transitionend', () => {
+  if(document.getElementById('sidebarRight').classList.contains('open')){
+    const b = document.getElementById('fabBadge');
+    if(b) b.style.display = 'none';
+  }
+});
+</script>
+
+</body>
+</html>
