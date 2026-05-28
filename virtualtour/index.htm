@@ -439,10 +439,16 @@ loadTour()
         /* ============================================================
            DESKTOP -- CENTERING PANEL KONTROL BAWAH
            ============================================================
-           Di desktop (>768px), panel di-center via CSS dengan
-           `left: 50%` + `transform: translateX(-50%)`. CSS `!important`
-           menang atas inline TDV, dan JS enforcer (lihat di akhir
-           file) re-apply jika TDV menulis ulang inline style.
+           Di desktop (>768px), centering panel ditangani sepenuhnya
+           via JS pixel-calculated `left: <px>` (lihat
+           cleanInlineForDesktop di akhir file). Pendekatan pixel
+           dipilih BUKAN `left:50%` karena di production TDV kadang
+           re-write seluruh inline style.cssText, yg menghapus
+           !important sesaat dan bikin panel kabur ke kiri.
+           
+           CSS di sini hanya guarantee `right: auto` saat desktop --
+           memastikan default TDV `right: 35.43%` tidak mengganggu
+           saat enforcer JS belum sempat jalan.
 
            Di mobile (<=768px), panel kontrol diatur via TDV Player API
            (lihat applyMobileOverrides di JS) -- TDV menulis width +
@@ -452,9 +458,6 @@ loadTour()
         @media (min-width: 769px) {
             #Container_3F72EA07_2713_E8A1_41C0_5D817AC45A95 {
                 right: auto !important;
-                left: 50% !important;
-                transform: translateX(-50%) !important;
-                transform-origin: bottom center !important;
             }
         }
 
@@ -892,25 +895,46 @@ loadTour()
                     } catch(e){}
                 });
 
-                /* PENTING: TDV API `comp.set('left', null)` tidak selalu
-                   menghapus inline `style.left` di DOM. Saat transisi
-                   mobile->desktop, inline `left: <px>` peninggalan mobile
-                   masih ada -> panel terlihat di kiri-bawah meskipun CSS
-                   @media punya `left:50% !important`.
-                   Solusi: hapus langsung inline left/right/transform agar
-                   CSS @media take over. */
-                var panel = document.getElementById('Container_3F72EA07_2713_E8A1_41C0_5D817AC45A95');
-                if(panel){
-                    panel.style.removeProperty('left');
-                    panel.style.removeProperty('right');
-                    panel.style.removeProperty('transform');
-                }
-
                 /* Pastikan tombol toggle denah visible (di kiri-atas) */
                 try {
                     var btn = window.tdvplayer.getById('Image_45E0EBBC_4BCC_8DAB_41D1_1835FA1540D4');
                     if(btn && btn.set) btn.set('visible', true);
                 } catch(e){}
+
+                /* PENTING: Setelah TDV API reset bag panel ke default desktop,
+                   panel mungkin pakai inline `right: 35.43%` lagi. Trigger
+                   pixel-centering enforcer (defined di IIFE lain, di-expose
+                   ke window.__cleanPanelDesktop) supaya panel benar-benar
+                   center, BUKAN bergantung CSS @media yg tidak punya `left`. */
+                if(typeof window.__cleanPanelDesktop === 'function'){
+                    window.__cleanPanelDesktop();
+                    /* Beberapa retry karena TDV bisa re-write style sebentar
+                       setelah perubahan width/property. */
+                    setTimeout(window.__cleanPanelDesktop, 60);
+                    setTimeout(window.__cleanPanelDesktop, 250);
+                    setTimeout(window.__cleanPanelDesktop, 600);
+                } else {
+                    /* Fallback: enforcer IIFE belum jalan. Hitung & tulis
+                       langsung pixel left supaya panel tidak terdampar di kiri. */
+                    var p = document.getElementById('Container_3F72EA07_2713_E8A1_41C0_5D817AC45A95');
+                    var v = document.getElementById('viewer');
+                    if(p && v){
+                        var vw = v.clientWidth || window.innerWidth;
+                        var pw = 361.9;
+                        try {
+                            var c = window.tdvplayer && window.tdvplayer.getById && window.tdvplayer.getById('Container_3F72EA07_2713_E8A1_41C0_5D817AC45A95');
+                            if(c && c.get){
+                                var w = parseFloat(c.get('width'));
+                                if(!isNaN(w) && w > 0) pw = w;
+                            }
+                        } catch(e){}
+                        var lx = Math.round((vw - pw) / 2);
+                        p.style.removeProperty('transform');
+                        p.style.setProperty('right', 'auto', 'important');
+                        p.style.setProperty('left', lx + 'px', 'important');
+                        p.style.setProperty('transform', 'none', 'important');
+                    }
+                }
             }
 
             /* Apply mobile overrides ke TDV (set width + left). Bersihkan
@@ -1553,24 +1577,55 @@ loadTour()
             /* Helper: cek apakah viewport saat ini desktop (>768px). */
             function isDesktop(){ return window.innerWidth > 768; }
 
-            /* DESKTOP only: hapus inline style positioning sisa mobile,
-               lalu re-set left:50% + transform:translateX(-50%) dengan
-               !important. Skip kalau mobile (di-handle TDV API). */
+            /* DESKTOP only: center panel kontrol secara akurat dengan
+               pixel-calculated left, BUKAN left:50% + translateX(-50%).
+               Alasan: TDV kadang re-write seluruh inline style.cssText
+               (bukan setProperty), yang menghapus !important sesaat dan
+               bikin panel "kabur" ke kiri di production. Pixel value
+               lebih stabil karena TDV sendiri menulis pixel values.
+               
+               Hitung: leftPx = (viewerWidth - panelWidth) / 2.
+               Default panel width = 361.9 dari script.js. */
+            var DESKTOP_PANEL_WIDTH = 361.9;
+
+            function getCenteredLeftPx(){
+                var viewer = document.getElementById('viewer');
+                if(!viewer) return null;
+                var viewerW = viewer.clientWidth || window.innerWidth;
+                /* Coba ambil width aktual dari TDV API kalau tersedia */
+                var panelW = DESKTOP_PANEL_WIDTH;
+                try {
+                    if(window.tdvplayer && window.tdvplayer.getById){
+                        var comp = window.tdvplayer.getById(PANEL_ID);
+                        if(comp && comp.get){
+                            var w = parseFloat(comp.get('width'));
+                            if(!isNaN(w) && w > 0) panelW = w;
+                        }
+                    }
+                } catch(e){}
+                return Math.round((viewerW - panelW) / 2);
+            }
+
             function cleanInlineForDesktop(){
                 if(!isDesktop()) return;
                 var panel = document.getElementById(PANEL_ID);
                 if(!panel) return;
-                /* Bersihkan dulu sisa mobile */
-                panel.style.removeProperty('left');
-                panel.style.removeProperty('right');
+
+                var leftPx = getCenteredLeftPx();
+                if(leftPx === null) return;
+
+                /* Pakai pixel value yang exact -- match dengan format
+                   TDV sendiri menulis style. Bersihkan transform & right
+                   supaya tidak ada offset tambahan. */
                 panel.style.removeProperty('transform');
-                /* Lalu set ulang dengan !important agar tahan terhadap
-                   inline write berikutnya dari TDV. */
                 panel.style.setProperty('right', 'auto', 'important');
-                panel.style.setProperty('left', '50%', 'important');
-                panel.style.setProperty('transform', 'translateX(-50%)', 'important');
-                panel.style.setProperty('transform-origin', 'bottom center', 'important');
+                panel.style.setProperty('left', leftPx + 'px', 'important');
+                panel.style.setProperty('transform', 'none', 'important');
             }
+
+            /* Expose untuk dipanggil cross-IIFE (mis. dari
+               applyDesktopDefaults setelah resize ke desktop). */
+            window.__cleanPanelDesktop = cleanInlineForDesktop;
 
             /* Trigger cleanInlineForDesktop berkala via setInterval supaya
                TDV inline writes pada panel kontrol selalu di-bersihkan. */
@@ -1627,8 +1682,16 @@ loadTour()
                 try {
                     var obs = new MutationObserver(function(){
                         if(!isDesktop()) return;
-                        /* Hindari loop tak berhingga: cek apakah style sudah benar */
-                        if(panel.style.left !== '50%' || panel.style.transform.indexOf('translateX(-50%)') === -1){
+                        /* Hindari loop tak berhingga: cek apakah style sudah benar.
+                           Style benar = left match expected pixel +/- 1px,
+                           transform == none. */
+                        var expected = getCenteredLeftPx();
+                        var current = parseFloat(panel.style.left);
+                        var transformOk = panel.style.transform === 'none' ||
+                                          panel.style.transform === '' ||
+                                          panel.style.transform === undefined;
+                        if(expected === null) return;
+                        if(isNaN(current) || Math.abs(current - expected) > 1 || !transformOk){
                             cleanInlineForDesktop();
                         }
                     });
