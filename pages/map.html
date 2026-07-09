@@ -42,6 +42,14 @@ body{
   height:100dvh;
 }
 
+.app.left-panel-closed{
+  grid-template-columns:minmax(0,1fr) 380px;
+}
+
+.app.left-panel-closed .sidebar-left{
+  display:none;
+}
+
 /* =========================================================
    SIDEBAR KIRI (PETUNJUK + KONTROL)
    ========================================================= */
@@ -762,6 +770,34 @@ body{
   opacity:1;
 }
 
+.sidebar-reopen{
+  display:none;
+  position:fixed;
+  top:14px;
+  left:14px;
+  z-index:65;
+  width:42px;
+  height:42px;
+  border:none;
+  border-radius:50%;
+  background:#9b6b43;
+  color:#fff;
+  font-size:20px;
+  cursor:pointer;
+  box-shadow:0 8px 22px rgba(15,23,42,.24);
+  align-items:center;
+  justify-content:center;
+}
+
+.app.left-panel-closed .sidebar-reopen{
+  display:flex;
+}
+
+.app.left-panel-closed .route-overlay,
+.app.left-panel-closed .route-reopen{
+  left:70px;
+}
+
 /* =========================================================
    RESPONSIVE BREAKPOINTS
    =========================================================
@@ -777,6 +813,11 @@ body{
   .app{
     grid-template-columns:300px minmax(0,1fr) 340px;
   }
+
+  .app.left-panel-closed{
+    grid-template-columns:minmax(0,1fr) 340px;
+  }
+
   .sidebar-left,.sidebar-right{ padding:24px 20px; }
   .sidebar-left h1{ font-size:24px; }
   .sidebar-right h2{ font-size:20px; }
@@ -788,6 +829,23 @@ body{
   .app{
     grid-template-columns:1fr;
     grid-template-rows:1fr;
+  }
+
+  .app.left-panel-closed{
+    grid-template-columns:1fr;
+  }
+
+  .app.left-panel-closed .sidebar-left{
+    display:block;
+  }
+
+  .app.left-panel-closed .sidebar-reopen{
+    display:none;
+  }
+
+  .app.left-panel-closed .route-overlay,
+  .app.left-panel-closed .route-reopen{
+    left:14px;
   }
 
   .sidebar-left,
@@ -881,6 +939,11 @@ body{
     left:10px;
     padding:9px 13px;
     font-size:12.5px;
+  }
+
+  .app.left-panel-closed .route-overlay,
+  .app.left-panel-closed .route-reopen{
+    left:10px;
   }
 
   .locate-fab{
@@ -1098,6 +1161,10 @@ body{
 
   <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeAllDrawers()"></div>
 
+  <button class="sidebar-reopen" type="button" aria-label="Buka petunjuk" onclick="toggleDrawer('left', true)">
+    <span>☰</span>
+  </button>
+
 </div>
 
 <script>
@@ -1129,13 +1196,23 @@ function showToast(msg, ms = 2200){
 /* Buka/tutup drawer sidebar (mobile). 'side' = 'left' atau 'right',
    'open' = boolean. Side lain auto-tertutup saat satu side dibuka. */
 function toggleDrawer(side, open){
+  const app   = document.querySelector('.app');
   const left  = document.getElementById('sidebarLeft');
   const right = document.getElementById('sidebarRight');
   const back  = document.getElementById('drawerBackdrop');
+  const isDesktop = window.innerWidth > 1023;
 
   if(side === 'left'){
-    if(open){ left.classList.add('open'); right.classList.remove('open'); }
-    else    { left.classList.remove('open'); }
+    if(isDesktop){
+      app.classList.toggle('left-panel-closed', !open);
+      setTimeout(() => map.resize(), 280);
+    } else if(open){
+      app.classList.remove('left-panel-closed');
+      left.classList.add('open');
+      right.classList.remove('open');
+    } else {
+      left.classList.remove('open');
+    }
   } else {
     if(open){ right.classList.add('open'); left.classList.remove('open'); }
     else    { right.classList.remove('open'); }
