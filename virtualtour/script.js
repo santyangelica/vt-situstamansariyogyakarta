@@ -37012,6 +37012,7 @@
  "borderRadius": 0,
  "pressedIconURL": "skin/IconButton_3F722A07_2713_E8A1_41BC_0E2F4C92AA6B_pressed.png",
  "cursor": "hand",
+ "click": "window.restartVirtualTourFromButton && window.restartVirtualTourFromButton()",
  "data": {
   "name": "Button40531"
  }

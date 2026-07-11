@@ -46,7 +46,19 @@ body{
   grid-template-columns:minmax(0,1fr) 380px;
 }
 
+.app.right-panel-closed{
+  grid-template-columns:340px minmax(0,1fr);
+}
+
+.app.left-panel-closed.right-panel-closed{
+  grid-template-columns:minmax(0,1fr);
+}
+
 .app.left-panel-closed .sidebar-left{
+  display:none;
+}
+
+.app.right-panel-closed .sidebar-right{
   display:none;
 }
 
@@ -770,11 +782,56 @@ body{
   opacity:1;
 }
 
+.drawer-close{
+  width:36px;
+  height:36px;
+  margin-left:auto;
+  margin-bottom:10px;
+  border:none;
+  border-radius:50%;
+  background:rgba(255,255,255,.18);
+  color:#fff;
+  font-size:22px;
+  font-weight:700;
+  line-height:1;
+  cursor:pointer;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  transition:background .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+.drawer-close:hover{
+  background:rgba(255,255,255,.3);
+  transform:translateY(-1px);
+}
+
+.drawer-close:active{
+  transform:scale(.94);
+}
+
+.drawer-close:focus-visible{
+  outline:2px solid rgba(255,255,255,.9);
+  outline-offset:3px;
+}
+
+.sidebar-right .drawer-close{
+  background:rgba(155,107,67,.12);
+  color:#9b6b43;
+}
+
+.sidebar-right .drawer-close:hover{
+  background:rgba(155,107,67,.2);
+}
+
+.sidebar-right .drawer-close:focus-visible{
+  outline-color:#9b6b43;
+}
+
 .sidebar-reopen{
   display:none;
   position:fixed;
   top:14px;
-  left:14px;
   z-index:65;
   width:42px;
   height:42px;
@@ -789,7 +846,30 @@ body{
   justify-content:center;
 }
 
-.app.left-panel-closed .sidebar-reopen{
+.sidebar-reopen:hover{
+  background:#7d553a;
+  transform:translateY(-1px);
+}
+
+.sidebar-reopen:active{
+  transform:scale(.94);
+}
+
+.sidebar-reopen:focus-visible{
+  outline:2px solid rgba(155,107,67,.35);
+  outline-offset:3px;
+}
+
+.sidebar-reopen--left{
+  left:14px;
+}
+
+.sidebar-reopen--right{
+  right:72px;
+}
+
+.app.left-panel-closed .sidebar-reopen--left,
+.app.right-panel-closed .sidebar-reopen--right{
   display:flex;
 }
 
@@ -818,6 +898,14 @@ body{
     grid-template-columns:minmax(0,1fr) 340px;
   }
 
+  .app.right-panel-closed{
+    grid-template-columns:300px minmax(0,1fr);
+  }
+
+  .app.left-panel-closed.right-panel-closed{
+    grid-template-columns:minmax(0,1fr);
+  }
+
   .sidebar-left,.sidebar-right{ padding:24px 20px; }
   .sidebar-left h1{ font-size:24px; }
   .sidebar-right h2{ font-size:20px; }
@@ -835,11 +923,20 @@ body{
     grid-template-columns:1fr;
   }
 
+  .app.right-panel-closed{
+    grid-template-columns:1fr;
+  }
+
   .app.left-panel-closed .sidebar-left{
     display:block;
   }
 
-  .app.left-panel-closed .sidebar-reopen{
+  .app.right-panel-closed .sidebar-right{
+    display:block;
+  }
+
+  .app.left-panel-closed .sidebar-reopen--left,
+  .app.right-panel-closed .sidebar-reopen--right{
     display:none;
   }
 
@@ -949,7 +1046,8 @@ body{
   .locate-fab{
     width:42px;
     height:42px;
-    bottom:calc(env(safe-area-inset-bottom) + 76px);
+    right:18px;
+    bottom:calc(env(safe-area-inset-bottom) + 136px);
   }
   .locate-fab svg{ width:20px; height:20px; }
 
@@ -1000,6 +1098,10 @@ body{
 
   .fab-group{ right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); gap:8px; }
   .fab{ width:48px; height:48px; font-size:19px; }
+  .locate-fab{
+    right:13px;
+    bottom:calc(env(safe-area-inset-bottom) + 124px);
+  }
 
   .route-overlay{ max-height:50vh; }
   .route-step{ padding:8px 10px; font-size:12.5px; }
@@ -1035,8 +1137,12 @@ body{
 
 /* Pastikan tombol mapbox tidak ketutup FAB di mobile */
 @media (max-width:1023px){
+  .locate-fab{
+    display:none;
+  }
+
   .mapboxgl-ctrl-bottom-right{
-    bottom:calc(env(safe-area-inset-bottom) + 80px) !important;
+    bottom:calc(env(safe-area-inset-bottom) + 142px) !important;
   }
 }
 </style>
@@ -1161,8 +1267,12 @@ body{
 
   <div class="drawer-backdrop" id="drawerBackdrop" onclick="closeAllDrawers()"></div>
 
-  <button class="sidebar-reopen" type="button" aria-label="Buka petunjuk" onclick="toggleDrawer('left', true)">
+  <button class="sidebar-reopen sidebar-reopen--left" type="button" aria-label="Buka petunjuk" onclick="toggleDrawer('left', true)">
     <span>☰</span>
+  </button>
+
+  <button class="sidebar-reopen sidebar-reopen--right" type="button" aria-label="Buka virtual tour" onclick="toggleDrawer('right', true)">
+    <span>🏛️</span>
   </button>
 
 </div>
@@ -1214,8 +1324,16 @@ function toggleDrawer(side, open){
       left.classList.remove('open');
     }
   } else {
-    if(open){ right.classList.add('open'); left.classList.remove('open'); }
-    else    { right.classList.remove('open'); }
+    if(isDesktop){
+      app.classList.toggle('right-panel-closed', !open);
+      setTimeout(() => map.resize(), 280);
+    } else if(open){
+      app.classList.remove('right-panel-closed');
+      right.classList.add('open');
+      left.classList.remove('open');
+    } else {
+      right.classList.remove('open');
+    }
   }
 
   const anyOpen = left.classList.contains('open') || right.classList.contains('open');

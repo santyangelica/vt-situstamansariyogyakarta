@@ -4,7 +4,7 @@
     <title>Virtual Tour Situs Tamansari Yogyakarta</title>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-    <link rel="preload" href="script.js?v=1779390484070" as="script"/>
+    <link rel="preload" href="script.js?v=1779390484071" as="script"/>
 <link rel="preload" href="media/panorama_8EBB9D3E_85CA_D98F_41DA_AE8900703BC7_0/l/2/0_0.jpg?v=1779390484065" as="image"/>
 <link rel="preload" href="media/panorama_8EBB9D3E_85CA_D98F_41DA_AE8900703BC7_0/r/2/0_0.jpg?v=1779390484065" as="image"/>
 <link rel="preload" href="media/panorama_8EBB9D3E_85CA_D98F_41DA_AE8900703BC7_0/u/2/0_0.jpg?v=1779390484065" as="image"/>
@@ -81,7 +81,7 @@
             var settings = new TDV.PlayerSettings();
             
             settings.set(TDV.PlayerSettings.CONTAINER, document.getElementById('viewer'));
-            settings.set(TDV.PlayerSettings.SCRIPT_URL, 'script.js?v=1779390484070');
+            settings.set(TDV.PlayerSettings.SCRIPT_URL, 'script.js?v=1779390484071');
             settings.set(TDV.PlayerSettings.WEBVR_POLYFILL_URL, 'lib/WebVRPolyfill.js?v=1779390484065');
             settings.set(TDV.PlayerSettings.HLS_URL, 'lib/Hls.js?v=1779390484065');
             settings.set(TDV.PlayerSettings.QUERY_STRING_PARAMETERS, 'v=1779390484065');
@@ -1508,6 +1508,84 @@ loadTour()
            ============================================================ */
         (function(){
             var INFINITE_IDLE = 1e12;
+            var RESTART_BUTTON_ID = 'IconButton_3F722A07_2713_E8A1_41BC_0E2F4C92AA6B';
+            var allowCameraUntil = 0;
+
+            function isReplayButtonTarget(target){
+                if(!target || !target.closest) return false;
+                return !!target.closest('#' + RESTART_BUTTON_ID);
+            }
+
+            function allowReplayCamera(ms){
+                allowCameraUntil = Date.now() + (ms || 7000);
+            }
+
+            function getCurrentMainIndex(){
+                try {
+                    var mainPL = window.tdvplayer.getById('mainPlayList');
+                    var index = mainPL ? mainPL.get('selectedIndex') : -1;
+                    return index >= 0 ? index : 0;
+                } catch(e){
+                    return 0;
+                }
+            }
+
+            function getMainPlayerAt(index){
+                try {
+                    var mainPL = window.tdvplayer.getById('mainPlayList');
+                    if(!mainPL || index < 0) return null;
+                    var item = mainPL.get('items')[index];
+                    return item ? item.get('player') : null;
+                } catch(e){
+                    return null;
+                }
+            }
+
+            function resumeReplayCamera(index){
+                var active = null;
+                try {
+                    var root = window.tdvplayer.getById('rootPlayer');
+                    active = root.getActivePlayerWithViewer(root.MainViewer || window.tdvplayer.getById('MainViewer'));
+                } catch(e){}
+
+                if(!active) active = getMainPlayerAt(index);
+
+                try {
+                    if(active && typeof active.restart === 'function') active.restart();
+                    if(active && typeof active.resumeCamera === 'function') active.resumeCamera();
+                } catch(e){}
+            }
+
+            function replayCurrentPanoramaFromStart(){
+                if(!window.tdvplayer || !window.tdvplayer.getById) return;
+                if(window.__replayNavigating) return;
+                window.__replayNavigating = true;
+
+                var params = new URLSearchParams(window.location.search);
+                params.set('media-index', '1');
+                params.set('replay', String(Date.now()));
+                window.location.replace(window.location.pathname + '?' + params.toString());
+            }
+
+            window.restartVirtualTourFromButton = replayCurrentPanoramaFromStart;
+
+            function bindReplayButton(){
+                if(!window.__replayDomBound){
+                    window.__replayDomBound = true;
+
+                    document.addEventListener('pointerdown', function(e){
+                        if(isReplayButtonTarget(e.target)) allowReplayCamera(8500);
+                    }, true);
+
+                    document.addEventListener('click', function(e){
+                        if(!isReplayButtonTarget(e.target)) return;
+                        allowReplayCamera(8500);
+                        setTimeout(function(){ replayCurrentPanoramaFromStart(); }, 0);
+                    }, true);
+                }
+
+                window.__replayApiBound = true;
+            }
 
             /* Set timeToIdle ke 1e12 ms (~32 tahun) supaya idleSequence
                (auto-rotate setelah idle) praktis tidak akan trigger. */
@@ -1538,6 +1616,11 @@ loadTour()
                 } catch(e){}
             }
 
+            function pauseAllPanoramaPlayersUnlessReplay(){
+                if(Date.now() < allowCameraUntil) return;
+                pauseAllPanoramaPlayers();
+            }
+
             /* Lock-back: tiap kali player coba kembali ke state 'playing',
                langsung pause lagi. Ini memastikan tidak ada kondisi di mana
                TDV otomatis resume camera sequence. */
@@ -1555,6 +1638,7 @@ loadTour()
                             p.bind('stateChange', function(){
                                 try {
                                     if(p.get && p.get('state') === 'playing'){
+                                        if(Date.now() < allowCameraUntil) return;
                                         if(typeof p.pauseCamera === 'function'){
                                             p.pauseCamera();
                                         }
@@ -1574,28 +1658,34 @@ loadTour()
                untuk auto-rotate. */
             function applyDisable(){
                 setInfiniteIdle();
-                pauseAllPanoramaPlayers();
+                pauseAllPanoramaPlayersUnlessReplay();
                 bindPlayerStateChange();
             }
 
             /* Initial apply setelah tour load */
             window.addEventListener('tourLoaded', function(){
+                bindReplayButton();
                 setTimeout(applyDisable, 100);
                 /* Beberapa retry karena initialSequence biasanya mulai
                    100-500ms setelah panorama begin */
-                setTimeout(pauseAllPanoramaPlayers, 400);
-                setTimeout(pauseAllPanoramaPlayers, 900);
-                setTimeout(pauseAllPanoramaPlayers, 1800);
+                setTimeout(pauseAllPanoramaPlayersUnlessReplay, 400);
+                setTimeout(pauseAllPanoramaPlayersUnlessReplay, 900);
+                setTimeout(pauseAllPanoramaPlayersUnlessReplay, 1800);
             });
             window.addEventListener('message', function(e){
                 if(e && e.data === 'tourLoaded'){
+                    bindReplayButton();
                     setTimeout(applyDisable, 100);
-                    setTimeout(pauseAllPanoramaPlayers, 400);
-                    setTimeout(pauseAllPanoramaPlayers, 900);
-                    setTimeout(pauseAllPanoramaPlayers, 1800);
+                    setTimeout(pauseAllPanoramaPlayersUnlessReplay, 400);
+                    setTimeout(pauseAllPanoramaPlayersUnlessReplay, 900);
+                    setTimeout(pauseAllPanoramaPlayersUnlessReplay, 1800);
                 }
             });
             /* Fallback bila event tourLoaded tidak terbit */
+            (function tryBindReplayButton(){
+                bindReplayButton();
+                if(!window.__replayApiBound) setTimeout(tryBindReplayButton, 600);
+            })();
             setTimeout(applyDisable, 2500);
             setTimeout(applyDisable, 5000);
 
@@ -1611,10 +1701,10 @@ loadTour()
                         setInfiniteIdle();
                         bindPlayerStateChange();
                         /* Beberapa retry */
-                        setTimeout(pauseAllPanoramaPlayers, 80);
-                        setTimeout(pauseAllPanoramaPlayers, 350);
-                        setTimeout(pauseAllPanoramaPlayers, 900);
-                        setTimeout(pauseAllPanoramaPlayers, 1800);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 80);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 350);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 900);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 1800);
                     });
                     mainPL.__autoRotateBound = true;
                     return true;
@@ -1638,9 +1728,9 @@ loadTour()
                     window.tdvplayer.bindOnObjectsOf('PanoramaPlayListItem', 'begin', function(){
                         setInfiniteIdle();
                         bindPlayerStateChange();
-                        setTimeout(pauseAllPanoramaPlayers, 60);
-                        setTimeout(pauseAllPanoramaPlayers, 300);
-                        setTimeout(pauseAllPanoramaPlayers, 800);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 60);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 300);
+                        setTimeout(pauseAllPanoramaPlayersUnlessReplay, 800);
                     }, window.tdvplayer);
                     window.__beginBoundForAutoRotate = true;
                     return true;
